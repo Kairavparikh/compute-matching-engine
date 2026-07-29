@@ -29,6 +29,8 @@ simulation, and a collateralized compute-demand prediction market.
 - Authenticated, expiring provider snapshots with HMAC, key rotation, and replay
   protection
 - Timestamped AWS and Google public GPU price-catalog collectors
+- Responsive compute-market terminal with live simulation, deterministic replay,
+  verified-data import, market-maker controls, and Playwright coverage
 
 ## Build and test
 
@@ -121,6 +123,43 @@ Generate the complete PRD benchmark matrix and a concurrent scaling sweep:
 See [docs/BENCHMARKS.md](docs/BENCHMARKS.md) for methodology and a recorded
 baseline. Results depend on hardware, compiler, build type, and workload; no
 performance claim is hard-coded into the engine.
+
+## Market terminal
+
+The `web/` application is a real-time visualization and experimentation layer.
+It includes the GPU order book, provider inventory, demand queue, executed
+matches, reservation timeline, market-maker strategies, utilization, latency,
+throughput, price history, and the market event stream.
+
+Run it with Node 22.13 or newer:
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+The terminal keeps data provenance visible:
+
+- **Simulation** uses a deterministic browser-side workload model.
+- **Replay** replays the same seeded workload for scheduler comparisons.
+- **Live data** starts with no provider capacity. It accepts normalized output
+  from the authenticated C++ snapshot verifier and can augment exact
+  `(GPU type, region)` matches with timestamped public cloud catalog prices.
+
+Public price catalogs are reference prices, not evidence of immediately
+available capacity. No comprehensive public real-time GPU exchange feed exists,
+so the application never relabels simulated data as external live market data.
+See [docs/LIVE_DATA.md](docs/LIVE_DATA.md) for collection and verification.
+
+Run the frontend quality gates:
+
+```bash
+npm run lint
+npm test
+npx playwright install chromium
+npm run test:e2e
+```
 
 ## Public API
 
@@ -224,6 +263,7 @@ tests/             Baseline, concurrency, queue, market, and failover tests
 examples/          Sample workload
 scripts/           Benchmark matrix and macOS profiling helpers
 docs/              Architecture and benchmark methodology
+web/               Live market terminal and browser test suite
 ```
 
 ## Current status
