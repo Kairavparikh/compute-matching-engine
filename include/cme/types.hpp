@@ -32,6 +32,7 @@ struct Provider {
     std::uint32_t latency_us{};
     std::string rack;
     std::string fault_domain;
+    std::uint32_t reliability_bps{10'000};
 
     auto operator==(const Provider&) const -> bool = default;
 };
@@ -61,6 +62,7 @@ struct Job {
     bool require_infiniband{};
     std::uint32_t max_latency_us{};
     std::uint16_t minimum_fault_domains{1};
+    std::uint32_t priority{};
 
     auto operator==(const Job&) const -> bool = default;
 };

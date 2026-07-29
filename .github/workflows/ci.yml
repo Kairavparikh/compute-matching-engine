@@ -36,6 +36,8 @@ jobs:
         run: ./build/cme_cli examples/workload.csv --quiet
       - name: Exchange simulation smoke test
         run: ./build/cme_sim
+      - name: Scheduler experiment smoke test
+        run: ./build/cme_scheduler_experiment 1000 42
       - name: Benchmark smoke test
         run: |
           ./build/cme_benchmark 100 1000

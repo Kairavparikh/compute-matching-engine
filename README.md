@@ -25,6 +25,7 @@ simulation, and a collateralized compute-demand prediction market.
 - Uniform-price auctions, dynamic pricing, and inventory-aware market making
 - Rendezvous-hashed scheduler assignment with heartbeat failover
 - Fully collateralized binary compute-demand prediction markets
+- Five constraint-scheduling policies with identical-workload research replay
 
 ## Build and test
 
@@ -59,6 +60,29 @@ Run the end-to-end exchange simulation:
 ```bash
 ./build/cme_sim
 ```
+
+Compare all scheduler policies on the same 10,000-job workload:
+
+```bash
+./build/cme_scheduler_experiment 10000 42
+```
+
+See [docs/SCHEDULER_RESEARCH.md](docs/SCHEDULER_RESEARCH.md) for policy
+semantics, metric definitions, methodology, and recorded results.
+
+Replay a public historical production GPU trace:
+
+```bash
+./scripts/fetch_alibaba_gpu_v2023.sh
+./build/cme_scheduler_experiment --alibaba-v2023 \
+  data/alibaba-gpu-v2023/openb_node_list_gpu_node.csv \
+  data/alibaba-gpu-v2023/openb_pod_list_gpuspec33.csv
+```
+
+The trace contains observed production inventory and workload data, not live
+capacity or prices. See [docs/REAL_DATA.md](docs/REAL_DATA.md) for provenance,
+field mappings, limitations, and the distinction between synthetic, historical,
+and live inputs.
 
 Run a benchmark with 1,000 providers and 100,000 jobs:
 

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(compute_matching_engine VERSION 0.2.0 LANGUAGES CXX)
+project(compute_matching_engine VERSION 0.3.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -22,6 +22,8 @@ add_library(cme
     src/pricing.cpp
     src/distributed.cpp
     src/prediction_market.cpp
+    src/scheduler.cpp
+    src/trace.cpp
     src/csv.cpp
 )
 add_library(cme::cme ALIAS cme)
@@ -88,6 +90,9 @@ target_link_libraries(cme_cli PRIVATE cme::cme)
 add_executable(cme_sim apps/cme_sim.cpp)
 target_link_libraries(cme_sim PRIVATE cme::cme)
 
+add_executable(cme_scheduler_experiment apps/cme_scheduler_experiment.cpp)
+target_link_libraries(cme_scheduler_experiment PRIVATE cme::cme)
+
 if(CME_BUILD_BENCHMARKS)
     add_executable(cme_benchmark benchmarks/benchmark.cpp)
     target_link_libraries(cme_benchmark PRIVATE cme::cme)
@@ -103,6 +108,12 @@ if(BUILD_TESTING AND CME_BUILD_TESTS)
     add_executable(cme_future_tests tests/future_phases_tests.cpp)
     target_link_libraries(cme_future_tests PRIVATE cme::cme)
     add_test(NAME cme_future_tests COMMAND cme_future_tests)
+    add_executable(cme_scheduler_tests tests/scheduler_tests.cpp)
+    target_link_libraries(cme_scheduler_tests PRIVATE cme::cme)
+    add_test(NAME cme_scheduler_tests COMMAND cme_scheduler_tests)
+    add_executable(cme_trace_tests tests/trace_tests.cpp)
+    target_link_libraries(cme_trace_tests PRIVATE cme::cme)
+    add_test(NAME cme_trace_tests COMMAND cme_trace_tests)
     configure_file(
         tests/package_smoke/run.cmake.in
         ${CMAKE_CURRENT_BINARY_DIR}/package_smoke.cmake
