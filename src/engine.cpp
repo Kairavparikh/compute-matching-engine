@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <limits>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace cme {
 
@@ -12,6 +14,7 @@ auto to_string(MatchStatus status) -> const char* {
         case MatchStatus::duplicate_job: return "duplicate_job";
         case MatchStatus::insufficient_capacity: return "insufficient_capacity";
         case MatchStatus::price_exceeded: return "price_exceeded";
+        case MatchStatus::constraints_unsatisfied: return "constraints_unsatisfied";
         case MatchStatus::cost_overflow: return "cost_overflow";
     }
     return "unknown";
@@ -25,7 +28,10 @@ auto MatchingEngine::valid_provider(const Provider& provider) -> bool {
 auto MatchingEngine::valid_job(const Job& job) -> bool {
     return job.id != 0 && !job.gpu_type.empty() && !job.region.empty() &&
            job.quantity != 0 && job.max_price_per_gpu_hour != 0 &&
-           job.duration.count() > 0;
+           job.duration.count() > 0 && job.max_providers != 0 &&
+           job.minimum_fault_domains != 0 &&
+           job.minimum_fault_domains <= job.max_providers &&
+           job.minimum_fault_domains <= job.quantity;
 }
 
 auto MatchingEngine::key_for(const Provider& provider) -> MarketKey {
@@ -83,7 +89,12 @@ auto MatchingEngine::update_provider(Provider provider) -> bool {
     }
     const bool identity_changed =
         it->second.provider.gpu_type != provider.gpu_type ||
-        it->second.provider.region != provider.region;
+        it->second.provider.region != provider.region ||
+        it->second.provider.supports_nvlink != provider.supports_nvlink ||
+        it->second.provider.supports_infiniband != provider.supports_infiniband ||
+        it->second.provider.latency_us != provider.latency_us ||
+        it->second.provider.rack != provider.rack ||
+        it->second.provider.fault_domain != provider.fault_domain;
     if (identity_changed && it->second.reserved != 0) {
         return false;
     }
@@ -119,34 +130,99 @@ auto MatchingEngine::submit_job(const Job& job, TimePoint now) -> MatchResult {
     std::vector<Allocation> plan;
     Quantity remaining = job.quantity;
     bool any_inventory = false;
+    bool affordable_inventory = false;
+    bool constraint_inventory = false;
 
-    // Prefer a single provider, preserving locality and minimizing fragmentation.
+    const auto satisfies_constraints = [&](const Provider& provider) {
+        return (!job.require_nvlink || provider.supports_nvlink) &&
+               (!job.require_infiniband || provider.supports_infiniband) &&
+               (job.max_latency_us == 0 ||
+                (provider.latency_us != 0 &&
+                 provider.latency_us <= job.max_latency_us)) &&
+               (job.minimum_fault_domains <= 1 ||
+                !provider.fault_domain.empty());
+    };
+
+    std::vector<Quote> candidates;
+    candidates.reserve(market_it->second.size());
     for (const auto& quote : market_it->second) {
-        const auto& state = providers_.at(quote.id);
-        if (state.provider.quantity != 0) {
-            any_inventory = true;
+        const auto& provider = providers_.at(quote.id).provider;
+        any_inventory |= provider.quantity != 0;
+        if (provider.quantity == 0 || quote.price > job.max_price_per_gpu_hour) {
+            continue;
         }
-        if (quote.price > job.max_price_per_gpu_hour) {
-            break;
+        affordable_inventory = true;
+        if (satisfies_constraints(provider)) {
+            constraint_inventory = true;
+            candidates.push_back(quote);
         }
-        if (state.provider.quantity >= job.quantity) {
-            plan.push_back({quote.id, job.quantity, quote.price});
-            remaining = 0;
-            break;
+    }
+
+    if (job.allocation_policy != AllocationPolicy::cheapest_first &&
+        job.minimum_fault_domains == 1) {
+        // Prefer a single provider, preserving locality and minimizing fragmentation.
+        for (const auto& quote : candidates) {
+            const auto& state = providers_.at(quote.id);
+            if (state.provider.quantity >= job.quantity) {
+                plan.push_back({quote.id, job.quantity, quote.price});
+                remaining = 0;
+                break;
+            }
         }
     }
 
     if (remaining != 0 && job.allow_split) {
         plan.clear();
         remaining = job.quantity;
-        for (const auto& quote : market_it->second) {
-            if (quote.price > job.max_price_per_gpu_hour) {
-                break;
+        if (job.allocation_policy == AllocationPolicy::fewest_providers) {
+            std::ranges::sort(candidates, [&](const Quote& left, const Quote& right) {
+                const auto left_quantity = providers_.at(left.id).provider.quantity;
+                const auto right_quantity = providers_.at(right.id).provider.quantity;
+                if (left_quantity != right_quantity) {
+                    return left_quantity > right_quantity;
+                }
+                return left < right;
+            });
+        }
+
+        std::unordered_map<ProviderId, Quantity> planned;
+        if (job.minimum_fault_domains > 1) {
+            std::unordered_set<std::string> domains;
+            for (const auto& quote : candidates) {
+                const auto& provider = providers_.at(quote.id).provider;
+                if (domains.insert(provider.fault_domain).second) {
+                    plan.push_back({quote.id, 1, quote.price});
+                    planned.emplace(quote.id, 1);
+                    --remaining;
+                    if (domains.size() == job.minimum_fault_domains) {
+                        break;
+                    }
+                }
             }
+            if (domains.size() != job.minimum_fault_domains) {
+                return {.status = MatchStatus::constraints_unsatisfied};
+            }
+        }
+
+        for (const auto& quote : candidates) {
             const auto& state = providers_.at(quote.id);
-            const auto allocated = std::min(remaining, state.provider.quantity);
+            const auto already_planned = planned.contains(quote.id)
+                ? planned.at(quote.id)
+                : 0;
+            const auto capacity = state.provider.quantity - already_planned;
+            const auto allocated = std::min(remaining, capacity);
             if (allocated != 0) {
-                plan.push_back({quote.id, allocated, quote.price});
+                if (planned.contains(quote.id)) {
+                    const auto allocation_it = std::ranges::find(
+                        plan, quote.id, &Allocation::provider_id);
+                    allocation_it->quantity += allocated;
+                    planned[quote.id] += allocated;
+                } else if (plan.size() < job.max_providers) {
+                    plan.push_back({quote.id, allocated, quote.price});
+                    planned.emplace(quote.id, allocated);
+                } else {
+                    break;
+                }
                 remaining -= allocated;
             }
             if (remaining == 0) {
@@ -156,18 +232,12 @@ auto MatchingEngine::submit_job(const Job& job, TimePoint now) -> MatchResult {
     }
 
     if (remaining != 0) {
-        const auto status = any_inventory
-            ? MatchStatus::price_exceeded
-            : MatchStatus::insufficient_capacity;
-        // If some affordable capacity existed but was insufficient, capacity is the cause.
-        bool affordable_inventory = false;
-        for (const auto& quote : market_it->second) {
-            if (quote.price > job.max_price_per_gpu_hour) {
-                break;
-            }
-            affordable_inventory |= providers_.at(quote.id).provider.quantity != 0;
+        if (!any_inventory || constraint_inventory) {
+            return {.status = MatchStatus::insufficient_capacity};
         }
-        return {.status = affordable_inventory ? MatchStatus::insufficient_capacity : status};
+        return {.status = affordable_inventory
+            ? MatchStatus::constraints_unsatisfied
+            : MatchStatus::price_exceeded};
     }
 
     using WideCost = unsigned __int128;
