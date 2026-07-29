@@ -52,6 +52,32 @@ The concurrent sweep exposes the expected contention from the Phase 1 global
 write lock. That is an intentional, measured baseline for market sharding or a
 partitioned command-queue design in Phase 2.
 
+### Sharded engine scaling
+
+The v0.2 sharded benchmark distributes jobs across 16 independent markets and
+uses 16 market shards plus 64 job-directory stripes:
+
+| Threads | Throughput (jobs/s) |
+| ---: | ---: |
+| 1 | 2,403,396 |
+| 2 | 4,458,439 |
+| 4 | 4,518,693 |
+| 8 | 4,083,522 |
+
+These single-run figures were recorded on the same machine as the baseline.
+They demonstrate parallel market progress rather than guaranteeing linear
+scaling; allocator behavior, CPU frequency, market distribution, and shard
+contention all affect the result.
+
+Run this sweep directly:
+
+```bash
+./build/cme_sharded_benchmark 100000 1 16
+./build/cme_sharded_benchmark 100000 2 16
+./build/cme_sharded_benchmark 100000 4 16
+./build/cme_sharded_benchmark 100000 8 16
+```
+
 ## Profiling
 
 On macOS, record a Time Profiler trace with:

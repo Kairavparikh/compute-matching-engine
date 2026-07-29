@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -14,12 +15,23 @@ using PriceMicros = std::uint64_t;
 using Clock = std::chrono::steady_clock;
 using TimePoint = Clock::time_point;
 
+enum class AllocationPolicy {
+    single_then_cheapest,
+    cheapest_first,
+    fewest_providers
+};
+
 struct Provider {
     ProviderId id{};
     std::string gpu_type;
     std::string region;
     Quantity quantity{};
     PriceMicros price_per_gpu_hour{};
+    bool supports_nvlink{};
+    bool supports_infiniband{};
+    std::uint32_t latency_us{};
+    std::string rack;
+    std::string fault_domain;
 
     auto operator==(const Provider&) const -> bool = default;
 };
@@ -43,6 +55,12 @@ struct Job {
     PriceMicros max_price_per_gpu_hour{};
     std::chrono::milliseconds duration{};
     bool allow_split{true};
+    AllocationPolicy allocation_policy{AllocationPolicy::single_then_cheapest};
+    std::uint16_t max_providers{std::numeric_limits<std::uint16_t>::max()};
+    bool require_nvlink{};
+    bool require_infiniband{};
+    std::uint32_t max_latency_us{};
+    std::uint16_t minimum_fault_domains{1};
 
     auto operator==(const Job&) const -> bool = default;
 };
@@ -70,6 +88,7 @@ enum class MatchStatus {
     duplicate_job,
     insufficient_capacity,
     price_exceeded,
+    constraints_unsatisfied,
     cost_overflow
 };
 

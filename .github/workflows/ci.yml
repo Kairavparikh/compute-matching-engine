@@ -33,8 +33,12 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Replay smoke test
         run: ./build/cme_cli examples/workload.csv --quiet
+      - name: Exchange simulation smoke test
+        run: ./build/cme_sim
       - name: Benchmark smoke test
-        run: ./build/cme_benchmark 100 1000
+        run: |
+          ./build/cme_benchmark 100 1000
+          ./build/cme_sharded_benchmark 1000 4 8
 
   sanitizers:
     runs-on: ubuntu-latest
@@ -53,3 +57,21 @@ jobs:
         run: cmake --build build-sanitize --parallel 2
       - name: Test
         run: ctest --test-dir build-sanitize --output-on-failure
+
+  thread-sanitizer:
+    runs-on: ubuntu-latest
+    env:
+      CC: clang
+      CXX: clang++
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure
+        run: >
+          cmake -S . -B build-tsan
+          -DCMAKE_BUILD_TYPE=Debug
+          -DCME_ENABLE_THREAD_SANITIZER=ON
+          -DCME_BUILD_BENCHMARKS=OFF
+      - name: Build
+        run: cmake --build build-tsan --parallel 2
+      - name: Test
+        run: ctest --test-dir build-tsan --output-on-failure

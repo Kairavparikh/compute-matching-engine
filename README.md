@@ -1,8 +1,10 @@
-# Compute Matching Engine
+# Compute Matching Engine and Exchange Research Platform
 
 A deterministic, thread-safe C++20 engine that allocates heterogeneous GPU
 inventory under capacity, price, GPU-type, region, and duration constraints.
-It is deliberately an engine—not a cloud marketplace.
+The repository begins with a low-latency matching core and builds through
+concurrent allocation, auctions, dynamic pricing, distributed-scheduler
+simulation, and a collateralized compute-demand prediction market.
 
 ## Highlights
 
@@ -15,6 +17,12 @@ It is deliberately an engine—not a cloud marketplace.
 - CSV workload replay, synthetic latency benchmark, and dependency-free tests
 - Reproducible benchmark matrix with concurrent-submitter scaling
 - GCC/Clang CI plus AddressSanitizer and UndefinedBehaviorSanitizer coverage
+- Market-sharded concurrent matching with striped job directories
+- Bounded lock-free multi-producer/multi-consumer ingress queue
+- NVLink, InfiniBand, latency, provider-count, rack, and fault-domain constraints
+- Uniform-price auctions, dynamic pricing, and inventory-aware market making
+- Rendezvous-hashed scheduler assignment with heartbeat failover
+- Fully collateralized binary compute-demand prediction markets
 
 ## Build and test
 
@@ -30,11 +38,18 @@ Run the included replay:
 ./build/cme_cli examples/workload.csv
 ```
 
+Run the end-to-end exchange simulation:
+
+```bash
+./build/cme_sim
+```
+
 Run a benchmark with 1,000 providers and 100,000 jobs:
 
 ```bash
 ./build/cme_benchmark 1000 100000
 ./build/cme_benchmark --providers 1000 --jobs 100000 --threads 8
+./build/cme_sharded_benchmark 100000 8 16
 ```
 
 Generate the complete PRD benchmark matrix and a concurrent scaling sweep:
@@ -128,20 +143,24 @@ until an allocation plan is built.
 
 The engine uses a shared mutex: queries can run concurrently, while mutations
 are serialized for simple, auditable correctness. This is a sound Phase 1
-baseline. Sharded market locks, command queues, arenas, and lock-free ingress
-belong in later phases and can be measured against this implementation.
+baseline. The v0.2 `ShardedMatchingEngine` and `BoundedMpmcQueue` provide the
+parallel-market and lock-free comparison points while preserving this reference
+implementation.
 
 The full design, invariants, failure behavior, and Phase 2 boundaries are in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+The implementation status and honest boundary of every roadmap phase are in
+[docs/PHASES.md](docs/PHASES.md).
 
 ## Repository layout
 
 ```text
 include/cme/       Public library API
 src/               Engine and replay implementation
-apps/              Workload replay CLI
-benchmarks/        Deterministic synthetic benchmark
-tests/             Unit, concurrency, expiry, and replay tests
+apps/              Workload replay and integrated simulation CLIs
+benchmarks/        Baseline and sharded synthetic benchmarks
+tests/             Baseline, concurrency, queue, market, and failover tests
 examples/          Sample workload
 scripts/           Benchmark matrix and macOS profiling helpers
 docs/              Architecture and benchmark methodology
@@ -149,8 +168,13 @@ docs/              Architecture and benchmark methodology
 
 ## Current status
 
-Phase 1 is complete: all required provider, job, reservation, replay, query, and
-benchmark operations are implemented. The test suite covers deterministic
-matching, capacity conservation, transactional rejection, cancellation,
-expiration, duplicate IDs, overflow boundaries, concurrent contention, and
-replay equivalence.
+The complete V1–V9 research roadmap is implemented. The suite covers
+deterministic matching, capacity conservation, topology constraints,
+transactional rejection, expiry, striped concurrency, MPMC transfer integrity,
+auction clearing, dynamic price bounds, market-maker inventory, scheduler
+failover, prediction collateral, overflow boundaries, and replay equivalence.
+
+The distributed phase is deliberately a scheduler and failure simulation. This
+repository does not claim to include a production network transport, consensus
+protocol, durable replicated log, Kubernetes integration, payments, or cloud
+deployment.

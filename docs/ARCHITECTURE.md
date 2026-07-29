@@ -66,11 +66,14 @@ be compared against measured Phase 1 behavior.
 
 Potential Phase 2 changes:
 
-1. Partition markets into independent lock domains.
-2. Use a command queue per partition for deterministic writes.
-3. Add object pools or arenas for allocation plans and reservations.
-4. Introduce a dedicated expiry worker with a monotonic timer.
-5. Measure before considering lock-free ingress.
+1. Add object pools or arenas for allocation plans and reservations.
+2. Introduce a dedicated expiry worker with a monotonic timer.
+3. Add NUMA-aware shard placement and worker affinity.
+4. Compare command-per-shard execution with direct sharded locking.
+
+Market sharding, striped job directories, and lock-free ingress primitives are
+implemented in v0.2. The remaining items above are deeper performance work, not
+correctness prerequisites.
 
 ## Determinism
 
@@ -84,3 +87,34 @@ order, and query snapshots are sorted by stable IDs before being returned.
 API mutations return `false` for invalid provider operations. Job submission
 returns a typed `MatchStatus`. Capacity planning completes before the commit,
 including total-cost overflow validation, so rejection is transactional.
+
+## Extended system
+
+```text
+                         SchedulerCluster
+                   rendezvous assignment / failover
+                                  |
+             +--------------------+--------------------+
+             |                                         |
+     DynamicPricingEngine                    UniformPriceAuction
+             |                                         |
+             +--------------- reference price ---------+
+                                  |
+                         ComputeMarketMaker
+                                  |
+                        ShardedMatchingEngine
+                       /       /       \       \
+                  market 0 market 1 ... market N
+                                  |
+                         reservation lifecycle
+
+                  ComputePredictionMarket
+                  (separate collateral ledger)
+```
+
+Pricing modules produce decisions; they never mutate inventory implicitly.
+Callers must explicitly apply prices or auction results to provider updates and
+jobs. The prediction market has an isolated collateral ledger and cannot spend
+matching-engine inventory.
+
+See [PHASES.md](PHASES.md) for the API and guarantee at every roadmap stage.
