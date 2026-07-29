@@ -34,6 +34,20 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
+Install the library and consume it through CMake:
+
+```bash
+cmake --install build --prefix ./install
+```
+
+```cmake
+find_package(cme CONFIG REQUIRED)
+target_link_libraries(your_target PRIVATE cme::cme)
+```
+
+CI installs the package into an isolated prefix, configures a separate consumer
+project, links it through `find_package`, and runs the resulting executable.
+
 Run the included replay:
 
 ```bash
