@@ -6,4 +6,5 @@ compile_commands.json
 *.profdata
 *.trace
 benchmark-results.csv
+/data/
 .DS_Store

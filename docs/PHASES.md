@@ -11,7 +11,7 @@ been solved.
 | 1 | Baseline matching engine | `MatchingEngine` | Atomic deterministic matching, cancellation, and expiry |
 | 2 | Market-sharded concurrency | `ShardedMatchingEngine` | Independent market locks and striped job directories |
 | 3 | Lock-free ingress primitive | `BoundedMpmcQueue<T>` | Bounded multi-producer/multi-consumer FIFO without mutexes |
-| 4 | Advanced allocation | `AllocationPolicy`, topology fields | Locality/price/provider policies, fabric and fault-domain constraints |
+| 4 | Constraint scheduling | `ConstraintScheduler`, `SchedulingPolicy` | Five replayable policies, priority queueing, fabric/fault constraints, comparable metrics |
 | 5 | Auction pricing | `UniformPriceAuction` | Deterministic price/ID priority and one clearing price |
 | 6 | Market maker | `ComputeMarketMaker` | Two-sided spread with bounded inventory skew |
 | 7 | Distributed scheduling model | `SchedulerCluster` | Stable rendezvous assignment, replicas, heartbeat failover |
@@ -53,6 +53,11 @@ Jobs may select:
 Provider inventory includes rack and fault-domain metadata. Fault-domain jobs
 reserve at least one GPU in each required domain before filling remaining
 capacity.
+
+The scheduler experiment layer adds cheapest, latency, reliability, best-fit,
+and balanced-utilization policies plus priority queueing, wait deadlines, region
+fallback, and identical-workload comparisons. See
+[SCHEDULER_RESEARCH.md](SCHEDULER_RESEARCH.md).
 
 ## Phases 5, 6, and 8: price formation
 
