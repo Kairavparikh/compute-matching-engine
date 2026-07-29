@@ -1,0 +1,40 @@
+set(install_dir "@CMAKE_CURRENT_BINARY_DIR@/package-install")
+set(consumer_build_dir "@CMAKE_CURRENT_BINARY_DIR@/package-consumer")
+
+execute_process(
+    COMMAND "@CMAKE_COMMAND@" --install "@CMAKE_CURRENT_BINARY_DIR@"
+            --prefix "${install_dir}" --config "@CMAKE_BUILD_TYPE@"
+    RESULT_VARIABLE install_result
+)
+if(NOT install_result EQUAL 0)
+    message(FATAL_ERROR "CME package installation failed")
+endif()
+
+execute_process(
+    COMMAND "@CMAKE_COMMAND@"
+            -S "@CMAKE_CURRENT_SOURCE_DIR@/tests/package_smoke"
+            -B "${consumer_build_dir}"
+            "-DCMAKE_PREFIX_PATH=${install_dir}"
+            "-DCMAKE_BUILD_TYPE=@CMAKE_BUILD_TYPE@"
+    RESULT_VARIABLE configure_result
+)
+if(NOT configure_result EQUAL 0)
+    message(FATAL_ERROR "CME consumer configuration failed")
+endif()
+
+execute_process(
+    COMMAND "@CMAKE_COMMAND@" --build "${consumer_build_dir}"
+            --config "@CMAKE_BUILD_TYPE@"
+    RESULT_VARIABLE build_result
+)
+if(NOT build_result EQUAL 0)
+    message(FATAL_ERROR "CME consumer build failed")
+endif()
+
+execute_process(
+    COMMAND "${consumer_build_dir}/cme_package_smoke"
+    RESULT_VARIABLE run_result
+)
+if(NOT run_result EQUAL 0)
+    message(FATAL_ERROR "Installed CME consumer failed")
+endif()

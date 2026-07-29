@@ -2,6 +2,10 @@ cmake_minimum_required(VERSION 3.20)
 
 project(compute_matching_engine VERSION 0.2.0 LANGUAGES CXX)
 
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
+find_package(Threads REQUIRED)
+
 option(CME_BUILD_TESTS "Build the test suite" ON)
 option(CME_BUILD_BENCHMARKS "Build the synthetic benchmark" ON)
 option(CME_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers" OFF)
@@ -21,6 +25,7 @@ add_library(cme
     src/csv.cpp
 )
 add_library(cme::cme ALIAS cme)
+target_link_libraries(cme PUBLIC Threads::Threads)
 
 target_include_directories(cme PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -40,6 +45,42 @@ if(CME_ENABLE_THREAD_SANITIZER AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     target_compile_options(cme PUBLIC -fsanitize=thread -fno-omit-frame-pointer)
     target_link_options(cme PUBLIC -fsanitize=thread)
 endif()
+
+install(
+    TARGETS cme
+    EXPORT cmeTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+)
+install(
+    DIRECTORY include/cme
+    DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+    FILES_MATCHING PATTERN "*.hpp"
+)
+configure_package_config_file(
+    cmake/cmeConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/cmeConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cme
+)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/cmeConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMajorVersion
+)
+install(
+    EXPORT cmeTargets
+    FILE cmeTargets.cmake
+    NAMESPACE cme::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cme
+)
+install(
+    FILES
+        ${CMAKE_CURRENT_BINARY_DIR}/cmeConfig.cmake
+        ${CMAKE_CURRENT_BINARY_DIR}/cmeConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/cme
+)
 
 add_executable(cme_cli apps/cme_cli.cpp)
 target_link_libraries(cme_cli PRIVATE cme::cme)
@@ -62,4 +103,14 @@ if(BUILD_TESTING AND CME_BUILD_TESTS)
     add_executable(cme_future_tests tests/future_phases_tests.cpp)
     target_link_libraries(cme_future_tests PRIVATE cme::cme)
     add_test(NAME cme_future_tests COMMAND cme_future_tests)
+    configure_file(
+        tests/package_smoke/run.cmake.in
+        ${CMAKE_CURRENT_BINARY_DIR}/package_smoke.cmake
+        @ONLY
+    )
+    add_test(
+        NAME cme_package_smoke
+        COMMAND ${CMAKE_COMMAND} -P
+            ${CMAKE_CURRENT_BINARY_DIR}/package_smoke.cmake
+    )
 endif()
