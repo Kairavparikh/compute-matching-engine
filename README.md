@@ -1,5 +1,7 @@
 # Compute Matching Engine and Exchange Research Platform
 
+[![CI](https://github.com/Kairavparikh/compute-matching-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/Kairavparikh/compute-matching-engine/actions/workflows/ci.yml)
+
 A deterministic, thread-safe C++20 engine that allocates heterogeneous GPU
 inventory under capacity, price, GPU-type, region, and duration constraints.
 The repository begins with a low-latency matching core and builds through
