@@ -38,6 +38,21 @@ jobs:
         run: ./build/cme_sim
       - name: Scheduler experiment smoke test
         run: ./build/cme_scheduler_experiment 1000 42
+      - name: Authenticated live-data smoke test
+        run: |
+          env CME_PROVIDER_HMAC_KEY=ci-only-test-key \
+            ./scripts/sign_inventory.py \
+            examples/provider_inventory.csv /tmp/provider.snapshot \
+            --issuer ci-provider --key-id ci-key
+          env CME_PROVIDER_HMAC_KEY=ci-only-test-key \
+            CME_EXPECTED_ISSUER=ci-provider \
+            CME_EXPECTED_KEY_ID=ci-key \
+            ./build/cme_live_data verify /tmp/provider.snapshot
+          env CME_PROVIDER_HMAC_KEY=ci-only-test-key \
+            CME_EXPECTED_ISSUER=ci-provider \
+            CME_EXPECTED_KEY_ID=ci-key \
+            ./build/cme_scheduler_experiment \
+            --live /tmp/provider.snapshot examples/scheduler_jobs.csv
       - name: Benchmark smoke test
         run: |
           ./build/cme_benchmark 100 1000
