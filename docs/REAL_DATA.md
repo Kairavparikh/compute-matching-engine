@@ -66,5 +66,7 @@ careful SKU-to-GPU normalization. Production capacity would come from provider
 agents or provider APIs with freshness, signature, and failure semantics.
 
 CME therefore does not label historical traces or catalog prices as live
-availability. That boundary keeps benchmark claims reproducible and avoids
-turning missing operational fields into invented data.
+availability. Authenticated provider snapshots and timestamped public-price
+collectors are implemented separately in [LIVE_DATA.md](LIVE_DATA.md). That
+boundary keeps benchmark claims reproducible and avoids turning missing
+operational fields into invented data.

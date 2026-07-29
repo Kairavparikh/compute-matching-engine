@@ -1,0 +1,3 @@
+resource_id,gpu_type,quantity,region,price_micros,latency_us,reliability_bps,nvlink,infiniband,rack,fault_domain
+provider-a-h100,H100,32,us-east-1,0,45,9980,1,1,rack-a,zone-a
+provider-a-a100,A100,16,us-west-2,2300000,70,9920,1,1,rack-b,zone-b

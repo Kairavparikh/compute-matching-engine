@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(compute_matching_engine VERSION 0.3.0 LANGUAGES CXX)
+project(compute_matching_engine VERSION 0.4.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
@@ -24,6 +24,7 @@ add_library(cme
     src/prediction_market.cpp
     src/scheduler.cpp
     src/trace.cpp
+    src/live_data.cpp
     src/csv.cpp
 )
 add_library(cme::cme ALIAS cme)
@@ -93,6 +94,9 @@ target_link_libraries(cme_sim PRIVATE cme::cme)
 add_executable(cme_scheduler_experiment apps/cme_scheduler_experiment.cpp)
 target_link_libraries(cme_scheduler_experiment PRIVATE cme::cme)
 
+add_executable(cme_live_data apps/cme_live_data.cpp)
+target_link_libraries(cme_live_data PRIVATE cme::cme)
+
 if(CME_BUILD_BENCHMARKS)
     add_executable(cme_benchmark benchmarks/benchmark.cpp)
     target_link_libraries(cme_benchmark PRIVATE cme::cme)
@@ -114,6 +118,16 @@ if(BUILD_TESTING AND CME_BUILD_TESTS)
     add_executable(cme_trace_tests tests/trace_tests.cpp)
     target_link_libraries(cme_trace_tests PRIVATE cme::cme)
     add_test(NAME cme_trace_tests COMMAND cme_trace_tests)
+    add_executable(cme_live_data_tests tests/live_data_tests.cpp)
+    target_link_libraries(cme_live_data_tests PRIVATE cme::cme)
+    add_test(NAME cme_live_data_tests COMMAND cme_live_data_tests)
+    find_package(Python3 COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_test(
+            NAME cme_collector_tests
+            COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/collector_tests.py
+        )
+    endif()
     configure_file(
         tests/package_smoke/run.cmake.in
         ${CMAKE_CURRENT_BINARY_DIR}/package_smoke.cmake

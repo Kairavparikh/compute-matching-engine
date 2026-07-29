@@ -26,6 +26,9 @@ simulation, and a collateralized compute-demand prediction market.
 - Rendezvous-hashed scheduler assignment with heartbeat failover
 - Fully collateralized binary compute-demand prediction markets
 - Five constraint-scheduling policies with identical-workload research replay
+- Authenticated, expiring provider snapshots with HMAC, key rotation, and replay
+  protection
+- Timestamped AWS and Google public GPU price-catalog collectors
 
 ## Build and test
 
@@ -83,6 +86,23 @@ The trace contains observed production inventory and workload data, not live
 capacity or prices. See [docs/REAL_DATA.md](docs/REAL_DATA.md) for provenance,
 field mappings, limitations, and the distinction between synthetic, historical,
 and live inputs.
+
+Verify an authenticated provider snapshot and run it through every scheduler:
+
+```bash
+export CME_PROVIDER_HMAC_KEY='development-only-secret'
+./scripts/sign_inventory.py \
+  examples/provider_inventory.csv /tmp/provider.snapshot \
+  --issuer provider-a --key-id development-2026
+./build/cme_live_data verify /tmp/provider.snapshot
+./build/cme_scheduler_experiment \
+  --live /tmp/provider.snapshot examples/scheduler_jobs.csv
+```
+
+Provider signing happens at the provider boundary; production secrets should
+come from a secret manager rather than shell history. Cloud catalog collection,
+HTTPS streaming, key rotation, freshness, replay protection, and operational
+limitations are covered in [docs/LIVE_DATA.md](docs/LIVE_DATA.md).
 
 Run a benchmark with 1,000 providers and 100,000 jobs:
 

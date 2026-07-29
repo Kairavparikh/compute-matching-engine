@@ -5,6 +5,7 @@ compile_commands.json
 *.profraw
 *.profdata
 *.trace
+__pycache__/
 benchmark-results.csv
 /data/
 .DS_Store

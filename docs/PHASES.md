@@ -59,6 +59,21 @@ and balanced-utilization policies plus priority queueing, wait deadlines, region
 fallback, and identical-workload comparisons. See
 [SCHEDULER_RESEARCH.md](SCHEDULER_RESEARCH.md).
 
+## Phase 4.5: authenticated live data boundary
+
+Live capacity and public catalog pricing remain separate inputs:
+
+- providers publish short-lived `CME-INVENTORY-V1` snapshots authenticated with
+  HMAC-SHA256, issuer and key IDs, expiration, nonces, and replay rejection;
+- AWS and Google collectors emit a shared timestamped price schema;
+- exact GPU-type/region joins enrich only zero-priced provider inventory unless
+  explicit overwrite is requested;
+- normalized live job CSVs can replay the same authenticated inventory through
+  all five scheduler policies.
+
+Catalog listings are never interpreted as available capacity. See
+[LIVE_DATA.md](LIVE_DATA.md) for the trust model and operations.
+
 ## Phases 5, 6, and 8: price formation
 
 The batch auction sorts demand by descending limit price and supply by ascending

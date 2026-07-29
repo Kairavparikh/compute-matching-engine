@@ -1,3 +1,4 @@
+#include "cme/live_data.hpp"
 #include "cme/scheduler.hpp"
 #include "cme/trace.hpp"
 
@@ -12,6 +13,11 @@
 #include <vector>
 
 namespace {
+
+auto unix_millis_now() -> cme::UnixMillis {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::system_clock::now().time_since_epoch()).count();
+}
 
 auto providers() -> std::vector<cme::Provider> {
     std::vector<cme::Provider> result;
@@ -84,7 +90,70 @@ int main(int argc, char** argv) {
     std::vector<cme::Provider> experiment_providers;
     std::vector<cme::ScheduledJob> experiment_workload;
 
-    if (argc > 1 && std::string_view(argv[1]) == "--alibaba-v2023") {
+    if (argc > 1 && std::string_view(argv[1]) == "--live") {
+        if (argc < 4) {
+            std::cerr
+                << "Usage: cme_scheduler_experiment --live "
+                   "<inventory.snapshot> <jobs.csv> [catalog.csv]\n";
+            return 2;
+        }
+        const auto* secret = std::getenv("CME_PROVIDER_HMAC_KEY");
+        if (secret == nullptr || std::string_view(secret).empty()) {
+            std::cerr << "CME_PROVIDER_HMAC_KEY is required\n";
+            return 2;
+        }
+        std::ifstream inventory_input(argv[2]);
+        std::ifstream workload_input(argv[3]);
+        if (!inventory_input || !workload_input) {
+            std::cerr << "Unable to open live inventory or workload\n";
+            return 2;
+        }
+        try {
+            cme::InventoryVerificationOptions options{
+                .now_ms = unix_millis_now(),
+            };
+            if (const auto* issuer = std::getenv("CME_EXPECTED_ISSUER");
+                issuer != nullptr) {
+                options.expected_issuer = issuer;
+            }
+            if (const auto* key_id = std::getenv("CME_EXPECTED_KEY_ID");
+                key_id != nullptr) {
+                options.expected_key_id = key_id;
+            }
+            cme::InventoryReplayGuard guard;
+            auto snapshot = cme::load_authenticated_inventory(
+                inventory_input, secret, options, &guard);
+            std::size_t catalog_prices = 0;
+            if (argc > 4) {
+                std::ifstream catalog_input(argv[4]);
+                if (!catalog_input) {
+                    std::cerr << "Unable to open live price catalog\n";
+                    return 2;
+                }
+                const auto catalog =
+                    cme::load_price_catalog_csv(catalog_input);
+                cme::validate_price_catalog_freshness(
+                    catalog, options.now_ms);
+                catalog_prices = cme::apply_price_catalog(
+                    snapshot.providers, catalog);
+            }
+            experiment_workload =
+                cme::load_scheduled_workload_csv(workload_input);
+            std::cerr
+                << "data_source=authenticated-live-inventory"
+                << " issuer=" << snapshot.issuer
+                << " key_id=" << snapshot.key_id
+                << " issued_at_ms=" << snapshot.issued_at_ms
+                << " providers=" << snapshot.providers.size()
+                << " jobs=" << experiment_workload.size()
+                << " catalog_prices_applied=" << catalog_prices << '\n';
+            experiment_providers = std::move(snapshot.providers);
+        } catch (const std::exception& error) {
+            std::cerr << "Live experiment input failed: "
+                      << error.what() << '\n';
+            return 2;
+        }
+    } else if (argc > 1 && std::string_view(argv[1]) == "--alibaba-v2023") {
         if (argc < 4) {
             std::cerr
                 << "Usage: cme_scheduler_experiment --alibaba-v2023 "
@@ -128,7 +197,9 @@ int main(int argc, char** argv) {
             std::cerr
                 << "Usage: cme_scheduler_experiment [jobs] [seed]\n"
                    "   or: cme_scheduler_experiment --alibaba-v2023 "
-                   "<nodes.csv> <pods.csv> [assumed_price_micros]\n";
+                   "<nodes.csv> <pods.csv> [assumed_price_micros]\n"
+                   "   or: cme_scheduler_experiment --live "
+                   "<inventory.snapshot> <jobs.csv> [catalog.csv]\n";
             return 2;
         }
         std::cerr << "data_source=deterministic-synthetic"
