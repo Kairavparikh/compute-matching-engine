@@ -1,0 +1,9 @@
+/build/
+/build-*/
+/.cache/
+compile_commands.json
+*.profraw
+*.profdata
+*.trace
+benchmark-results.csv
+.DS_Store
